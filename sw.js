@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 const CACHE='ro-diary-v0.6.2-beta';
 const ASSETS=[
   './',
@@ -7,6 +8,17 @@ const ASSETS=[
   './manifest.webmanifest?v=0.6.2',
   './icons/icon-192.png?v=0.6.2',
   './icons/icon-512.png?v=0.6.2'
+=======
+const CACHE='ro-diary-v0.5.13-beta';
+const ASSETS=[
+  './',
+  './styles.css?v=0.5.13',
+  './pdf-export.js?v=0.5.13',
+  './app.js?v=0.5.13',
+  './manifest.webmanifest?v=0.5.13',
+  './icons/icon-192.png?v=0.5.13',
+  './icons/icon-512.png?v=0.5.13'
+>>>>>>> parent of 531a624 (ro-diary-release-0.5.14)
 ];
 self.addEventListener('install',event=>{
   event.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)).then(()=>self.skipWaiting()));
