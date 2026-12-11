@@ -1,11 +1,7 @@
 (() => {
 'use strict';
 
-<<<<<<< HEAD
-const APP_VERSION = '0.6.2-beta';
-=======
-const APP_VERSION = '0.5.13-beta';
->>>>>>> parent of 531a624 (ro-diary-release-0.5.14)
+const APP_VERSION = '0.5.14-beta';
 const DB_NAME = 'ro-diary-db-v2';
 const LEGACY_DB_NAMES = ['ro-diary-db'];
 const DB_VERSION = 2;
@@ -539,9 +535,9 @@ function buildNewWeek(startDate, previous=null, options={}) {
     id,startDate:toDateOnly(start),endDate:toDateOnly(end),
     privateTargets:blank?[]:structuredClone(previous?.privateTargets || DEFAULT_PRIVATE_TARGETS),
     socialTargets:blank?[]:structuredClone(previous?.socialTargets || DEFAULT_SOCIAL_TARGETS),
-    focusSkills:[], // Legacy skills selections remain intact in existing weeks only.
-    weeklySEFocus:'', // Retired field is no longer copied to new weeks.
-    homework:'', // Replaced by the therapist learningFocus field.
+    focusSkills:blank?[]:[...(previous?.focusSkills || DEFAULT_FOCUS_SKILLS)],
+    weeklySEFocus:blank?'':(previous?.weeklySEFocus || DEFAULT_SE_FOCUS),
+    homework:blank?'':(previous?.homework || DEFAULT_HOMEWORK),
     valuedGoal:blank?'':(previous?.valuedGoal || ''),
     majorOCTheme:'', majorOCThemeEnabled:blank?false:!!previous?.majorOCThemeEnabled,
     therapyProcessEnabled:blank?false:!!previous?.therapyProcessEnabled, therapyProcess:blankTherapyProcess(),
@@ -790,6 +786,7 @@ function render(options={}) {
   root.dataset.viewKey=nextViewKey;
   root.dataset.modalKey=nextModalKey;
   bindApp();
+  if(appState.page==='archive') queueMicrotask(()=>hydrateArchiveLabels());
 
   // Any re-render that remains on the same logical screen keeps the user's
   // position automatically. Navigation to a different screen/day still starts
@@ -852,7 +849,7 @@ function renderInitialSetup(){
     const preview=selected!==null?`<div class="notice success-notice">Your current therapy week will be <strong>${fmtDate(w.startDate)} – ${fmtDate(w.endDate)}</strong>.</div>`:'';
     body=`<h1 class="page-title">Set Up Your Diary</h1><div class="subtle">A few choices will create your first local diary card. Nothing here is sent anywhere.</div>
       <section class="card"><div class="card-header"><div class="section-kicker">Basics</div><div class="section-title">Your therapy week</div></div><div class="card-body">
-        <div class="field"><label>Name or initials (optional)</label><input id="initial-pdf-name" value="${escapeHtml(p.pdfName||'')}" placeholder="Name or initials"></div>
+        <div class="field"><label>Name or initials for therapist PDFs (optional)</label><input id="initial-pdf-name" value="${escapeHtml(p.pdfName||'')}" placeholder="Name or initials"></div>
         <div class="field"><label>What day does your therapy week start?</label><select id="initial-week-start"><option value="">Choose a day</option>${initialWeekDayOptions(selected)}</select><div class="subtle small">Choose the day your weekly diary card begins. You can change this later for future weeks.</div></div>${preview}
         <div class="notice"><strong>Already use RO-DBT Diary?</strong> If you have an encrypted backup from another installation, you can restore it instead of building a new first week.</div><button class="btn wide" data-action="restore">Restore Existing Backup</button>
       </div></section>`;
@@ -865,10 +862,12 @@ function renderInitialSetup(){
       <section class="card"><div class="card-header"><div class="section-kicker">Optional examples</div><div class="section-title">Tap any that fit</div></div><div class="card-body">${renderInitialSuggestions(INITIAL_PRIVATE_SUGGESTIONS,'private')}<div class="subtle small" style="margin-top:10px">These examples are optional. Leave them unselected if they are not part of your treatment focus.</div></div></section>
       <section class="card"><div class="card-header"><div class="section-kicker">Your private targets</div></div><div class="card-body">${renderInitialTargetList(w.privateTargets,'private')}<button class="btn soft wide" data-action="add-target" data-kind="private">+ Add My Own Private Target</button></div></section>`;
   } else if(step===4){
-    body=`<h1 class="page-title">Therapist Assignment</h1><div class="subtle">Enter the current RO-DBT lesson, skill, or homework focus. You can update it later in Week Setup.</div>
-      <section class="card"><div class="card-body"><div class="field"><label for="learning-focus-input">Current therapist assignment (optional)</label><textarea id="learning-focus-input" rows="3" placeholder="e.g. RO-DBT Lesson 17 — ROCKs ON">${escapeHtml(w.learningFocus||'')}</textarea><div class="subtle small">One field for lesson and homework. Substantive learning and self-enquiry work are recorded in ChatGPT, not on the daily card.</div></div><div class="field"><label>Valued goal (optional)</label><input data-week-field="valuedGoal" value="${escapeHtml(w.valuedGoal||'')}"></div></div></section>`;
+    body=`<h1 class="page-title">Weekly Focus</h1><div class="subtle">Set only what applies to this week. All of these can be updated later.</div>
+      <section class="card"><div class="card-header"><div class="section-kicker">Focus skills</div></div><div class="card-body"><div class="checkbox-list">${SKILLS.filter(s=>s.id!=='fixed-fatalistic').map(s=>`<label class="check-row"><input type="checkbox" data-focus-skill="${s.id}" ${w.focusSkills.includes(s.id)?'checked':''}><span>${escapeHtml(s.name)}</span></label>`).join('')}</div><div class="subtle small" style="margin-top:8px">Choose up to five, or leave this blank until you know what you are practicing.</div></div></section>
+      <section class="card"><div class="card-body"><div class="field"><label>Weekly self-enquiry focus</label><textarea data-week-field="weeklySEFocus" placeholder="Leave blank if none is assigned yet">${escapeHtml(w.weeklySEFocus||'')}</textarea></div><div class="field"><label>Skills-class homework</label><input data-week-field="homework" value="${escapeHtml(w.homework||'')}" placeholder="Leave blank if none"></div><div class="field"><label>Valued goal (optional)</label><input data-week-field="valuedGoal" value="${escapeHtml(w.valuedGoal||'')}"></div></div></section>`;
   } else {
     const targetNames=arr=>arr.length?arr.map(t=>escapeHtml(t.label)).join(', '):'None selected yet';
+    const skillNames=w.focusSkills.length?w.focusSkills.map(skillName).map(escapeHtml).join(', '):'None selected';
     const weekStartName=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][p.therapyWeekStart]||'Not set';
     const noTargets=!w.socialTargets.length&&!w.privateTargets.length?'<div class="notice">No targets are selected yet. You can still start the week and add targets later in Week Setup.</div>':'';
     body=`<h1 class="page-title">Review & Start</h1><div class="subtle">Check your first weekly setup. You can change these items later without recreating the app.</div>
@@ -878,7 +877,7 @@ function renderInitialSetup(){
         <label class="check-row"><input type="checkbox" data-week-toggle="riskTrackingEnabled" ${w.riskTrackingEnabled?'checked':''}><span>Risk / Medication / Substance Fields</span></label>
       </div>${w.majorOCThemeEnabled?`<div class="field"><label>Major OC Theme this week</label><input data-week-field="majorOCTheme" value="${escapeHtml(w.majorOCTheme||'')}"></div>`:''}<div class="subtle small" style="margin-top:10px">These are off by default. Turn them on only when they are relevant to your treatment.</div></div></section>
       <section class="card"><div class="card-header"><div class="section-kicker">First week</div><div class="section-title">${fmtDate(w.startDate)} – ${fmtDate(w.endDate)}</div></div><div class="card-body initial-review">
-        <div><strong>Name:</strong> ${escapeHtml(p.pdfName||'Not set')}</div><div><strong>Therapy week starts:</strong> ${weekStartName}</div><div><strong>Social targets:</strong> ${targetNames(w.socialTargets)}</div><div><strong>Private targets:</strong> ${targetNames(w.privateTargets)}</div><div><strong>Therapist assignment:</strong> ${escapeHtml(w.learningFocus||'Not set')}</div><div><strong>Valued goal:</strong> ${escapeHtml(w.valuedGoal||'None')}</div>
+        <div><strong>PDF name:</strong> ${escapeHtml(p.pdfName||'Not set')}</div><div><strong>Therapy week starts:</strong> ${weekStartName}</div><div><strong>Social targets:</strong> ${targetNames(w.socialTargets)}</div><div><strong>Private targets:</strong> ${targetNames(w.privateTargets)}</div><div><strong>Focus skills:</strong> ${skillNames}</div><div><strong>Self-enquiry focus:</strong> ${escapeHtml(w.weeklySEFocus||'None')}</div><div><strong>Homework:</strong> ${escapeHtml(w.homework||'None')}</div><div><strong>Valued goal:</strong> ${escapeHtml(w.valuedGoal||'None')}</div>
       </div></section>${noTargets}<section class="card"><div class="card-body"><button class="btn primary wide" data-action="finish-initial-setup">Start My First Week</button></div></section>`;
   }
   return `${progress}${body}<div class="initial-setup-actions">${back}${next}</div>`;
@@ -951,10 +950,10 @@ function renderHome(){
     </div></section>
     <div class="home-grid">
       <button class="home-tile" data-nav="today"><strong>Today</strong><span>Complete or edit today&apos;s diary card.</span></button>
-      <button class="home-tile" data-nav="se"><strong>Self-Enquiry</strong><span>Question Finder and saved questions.</span></button>
+      <button class="home-tile" data-nav="se"><strong>Self-Enquiry</strong><span>Weekly focus, Question Finder, and saved questions.</span></button>
       <button class="home-tile" data-page="guided-practices"><strong>Guided Practices</strong><span>Open your personal Loving Kindness meditation.</span></button>
       <button class="home-tile" data-nav="review"><strong>Review</strong><span>Review the week and export the therapist PDF.</span></button>
-      <button class="home-tile" data-page="week-setup"><strong>Week Setup</strong><span>Update targets and your therapist assignment.</span></button>
+      <button class="home-tile" data-page="week-setup"><strong>Week Setup</strong><span>Update targets, focus skills, and weekly fields.</span></button>
       <button class="home-tile" data-nav="more"><strong>More</strong><span>Backup, archive, skills reference, and settings.</span></button>
     </div>`;
 }
@@ -1046,6 +1045,7 @@ function renderSE(){
     ? `<button class="btn primary" data-action="use-se-question">Use This Question</button><button class="btn" data-action="reject-question">Not Useful</button>`
     : `<button class="btn primary" data-action="use-se-question">Use This Question</button><button class="btn soft" data-action="go-one-step-further">Go One Step Further</button><button class="btn" data-action="another-starter">Another Starter</button><button class="btn" data-action="reject-question">Not Useful</button>`;
   return `<h1 class="page-title">Self-Enquiry</h1>
+  <section class="card"><div class="card-header"><div class="section-kicker">Weekly focus</div></div><div class="card-body">${escapeHtml(w.weeklySEFocus||'No weekly focus question.')}</div></section>
   <section class="card"><div class="card-header"><div class="section-kicker">Question Finder</div><div class="section-title">Find one useful question, then practice it</div></div><div class="card-body">
     <div class="field"><label>What are you noticing?</label><select id="se-cue">${SE_CUES.map(c=>`<option value="${c.id}" ${appState.seCue===c.id?'selected':''}>${escapeHtml(c.label)}</option>`).join('')}</select><div class="subtle small">Choose the closest fit. More than one can apply. These are general RO-DBT cues, not personal targets.</div></div>
     <div class="prompt-category">${escapeHtml(cueLabel(appState.seCue))}</div>
@@ -1077,9 +1077,9 @@ function renderReview(){const w=appState.currentWeek; const dates=weekDates(w); 
  <section class="card"><div class="card-header"><div class="section-kicker">Social signals & overt behaviors</div></div><div class="card-body">${renderRatingsTable(w.socialTargets,w)}</div></section>
  ${renderProcessRatingsReview(w)}
  ${renderReviewEvents(w)}
- ${Object.keys(skillMap).length?`<section class="card"><div class="card-header"><div class="section-kicker">Historical daily skills entries</div></div><div class="card-body">${Object.entries(skillMap).map(([s,ds])=>`<div class="list-row"><strong>${escapeHtml(skillName(s))}</strong><span class="small">${ds.join(', ')}</span></div>`).join('')}<div class="subtle small">These are older diary records, not the current ChatGPT learning log.</div></div></section>`:''}
- ${w.weeklySEFocus?`<section class="card"><div class="card-header"><div class="section-kicker">Historical weekly self-enquiry focus</div></div><div class="card-body">${escapeHtml(w.weeklySEFocus)}<div class="subtle small">This retired field is kept for reference; current self-enquiry records are in the RO Journal.</div></div></section>`:''}
- <section class="card"><div class="card-header"><div class="section-kicker">Week context</div></div><div class="card-body">${w.homework?`<div><strong>Historical homework note:</strong> ${escapeHtml(w.homework)}</div>`:''}<div style="margin-top:8px"><strong>Valued goal:</strong> ${escapeHtml(w.valuedGoal||'—')}</div>${w.majorOCThemeEnabled?`<div style="margin-top:8px"><strong>Major OC Theme:</strong> ${escapeHtml(w.majorOCTheme||'—')}</div>`:''}</div></section>
+ <section class="card"><div class="card-header"><div class="section-kicker">Skills used</div></div><div class="card-body">${Object.keys(skillMap).length?Object.entries(skillMap).map(([s,ds])=>`<div class="list-row"><strong>${escapeHtml(skillName(s))}</strong><span class="small">${ds.join(', ')}</span></div>`).join(''):'<div class="subtle">No skills recorded.</div>'}</div></section>
+ <section class="card"><div class="card-header"><div class="section-kicker">Self-Enquiry</div></div><div class="card-body"><div><strong>Weekly focus:</strong><br>${escapeHtml(w.weeklySEFocus||'—')}</div><div style="margin-top:10px"><strong>Saved questions:</strong> ${w.savedSEPrompts.length}</div><div style="margin-top:6px"><strong>Questions discovered:</strong> ${(w.newSEQuestions||[]).length}</div></div></section>
+ <section class="card"><div class="card-header"><div class="section-kicker">Week context</div></div><div class="card-body"><div><strong>Homework:</strong> ${escapeHtml(w.homework||'—')}</div><div style="margin-top:8px"><strong>Valued goal:</strong> ${escapeHtml(w.valuedGoal||'—')}</div>${w.majorOCThemeEnabled?`<div style="margin-top:8px"><strong>Major OC Theme:</strong> ${escapeHtml(w.majorOCTheme||'—')}</div>`:''}</div></section>
  <section class="card"><div class="card-body"><button class="btn primary wide" data-action="print-report">Export Therapist PDF</button><button class="btn wide" style="margin-top:8px" data-action="backup">Create Encrypted Backup</button></div></section>`;}
 
 function renderGuidedPractices(){
@@ -1105,7 +1105,8 @@ function renderWeekSetup(){const w=appState.currentWeek; if(isViewingPastWeek())
  ${w.setupStatus==='pending'?'<div class="notice">This new week copied the prior week&apos;s setup. Review anything that changed in therapy, then finish setup.</div>':''}
  <section class="card"><div class="card-header"><div class="section-kicker">Private targets</div></div><div class="card-body">${renderTargetEditors(w.privateTargets,'private')}<button class="btn soft wide" data-action="add-target" data-kind="private">+ Add Private Target</button></div></section>
  <section class="card"><div class="card-header"><div class="section-kicker">Social signals</div></div><div class="card-body">${renderTargetEditors(w.socialTargets,'social')}<button class="btn soft wide" data-action="add-target" data-kind="social">+ Add Social Target</button></div></section>
- <section class="card"><div class="card-body"><div class="field"><label>Valued goal (optional)</label><input data-week-field="valuedGoal" value="${escapeHtml(w.valuedGoal||'')}"></div></div></section>
+ <section class="card"><div class="card-header"><div class="section-kicker">Weekly focus skills</div></div><div class="card-body"><div class="checkbox-list">${SKILLS.filter(s=>s.id!=='fixed-fatalistic').map(s=>`<label class="check-row"><input type="checkbox" data-focus-skill="${s.id}" ${w.focusSkills.includes(s.id)?'checked':''}><span>${escapeHtml(s.name)}</span></label>`).join('')}</div><div class="subtle" style="margin-top:8px">Choose up to five focus skills. Other skills remain available on the daily card.</div></div></section>
+ <section class="card"><div class="card-body"><div class="field"><label>Weekly self-enquiry focus</label><textarea data-week-field="weeklySEFocus">${escapeHtml(w.weeklySEFocus)}</textarea></div><div class="field"><label>Skills-class homework</label><input data-week-field="homework" value="${escapeHtml(w.homework)}"></div><div class="field"><label>Valued goal (optional)</label><input data-week-field="valuedGoal" value="${escapeHtml(w.valuedGoal)}"></div></div></section>
  <section class="card"><div class="card-header"><div class="section-kicker">Optional RO-DBT fields</div></div><div class="card-body"><div class="checkbox-list">
    <label class="check-row"><input type="checkbox" data-week-toggle="majorOCThemeEnabled" ${w.majorOCThemeEnabled?'checked':''}><span>Major OC Theme</span></label>
    <label class="check-row"><input type="checkbox" data-week-toggle="therapyProcessEnabled" ${w.therapyProcessEnabled?'checked':''}><span>Therapy Alliance / Process Ratings</span></label>
@@ -1134,14 +1135,15 @@ function renderSetupGuide(){return `<button class="btn" data-action="back-guide"
    <ul class="guide-list"><li>0 — not present</li><li>1 — slight / low</li><li>2 — definitely present, but low level</li><li>3 — moderate</li><li>4 — severe / intense</li><li>5 — most extreme level for you</li></ul>
    <p><strong>Blank means unanswered.</strong> A 0 or No means you intentionally rated the target as absent.</p>
  </div></section>
- <section class="card"><div class="card-header"><div class="section-kicker">5</div><div class="section-title">Enter the current therapist assignment</div></div><div class="card-body guide-copy"><p>Use one field for the current RO-DBT lesson, skill, and any assigned homework. Set it in Weekly Setup; it appears on Home with ChatGPT training and rehearsal prompts. When your therapist changes it, the app retains a basic dated history. No daily skills checklist is required.</p></div></section>
- <section class="card"><div class="card-header"><div class="section-kicker">6</div><div class="section-title">Optional valued goal</div></div><div class="card-body guide-copy"><p>Use the valued goal field only if it supports your current week; otherwise leave it blank. Use the separate Self-Enquiry Question Finder for questions, and the RO Journal in ChatGPT for actual self-enquiry sessions.</p></div></section>
- <section class="card"><div class="card-header"><div class="section-kicker">7</div><div class="section-title">Turn on optional RO-DBT fields only when useful</div></div><div class="card-body guide-copy">
+ <section class="card"><div class="card-header"><div class="section-kicker">5</div><div class="section-title">Add the weekly Self-Enquiry focus</div></div><div class="card-body guide-copy"><p>Enter the therapist-assigned or current self-enquiry question you are carrying or practicing this week. If you need help finding a useful question, the optional Question Finder uses general RO-DBT cues as scaffolding. The goal is to find a question with some energy—not a perfect question or an immediate answer. Save questions that emerge during practice under Questions I Discovered This Week. The diary app does not replace a private RO self-enquiry journal.</p></div></section>
+ <section class="card"><div class="card-header"><div class="section-kicker">6</div><div class="section-title">Choose weekly focus skills</div></div><div class="card-body guide-copy"><p>Select up to five skills you are actively practicing or want easy access to. You can still record any other RO skill you actually use during the week. Tap the information button beside a skill on Today for a quick reference.</p></div></section>
+ <section class="card"><div class="card-header"><div class="section-kicker">7</div><div class="section-title">Add homework and an optional valued goal</div></div><div class="card-body guide-copy"><p>Use the homework field as a reminder of the current skills-class assignment. Add a valued goal only when it is useful for the current week; it does not need to be filled in simply because the field exists.</p></div></section>
+ <section class="card"><div class="card-header"><div class="section-kicker">8</div><div class="section-title">Turn on optional RO-DBT fields only when useful</div></div><div class="card-body guide-copy">
    <p><strong>Major OC Theme:</strong> use when you and your therapist are organizing the week around a major overcontrol/social-signaling theme.</p>
    <p><strong>Therapy Alliance / Process Ratings:</strong> weekly 0–5 ratings completed just before therapy when these process questions are useful to your treatment.</p>
    <p><strong>Risk / Medication / Substance Fields:</strong> daily tracking that can be enabled when clinically relevant or requested by your therapist. RO-DBT Diary is not monitored and does not notify a therapist or emergency service.</p>
  </div></section>
- <section class="card"><div class="card-header"><div class="section-kicker">8</div><div class="section-title">Review and finish setup</div></div><div class="card-body guide-copy"><p>At the start of a new week, RO-DBT Diary can copy the prior setup. Review what changed in therapy, adjust only what needs changing, and then finish setup. Targets should evolve when the treatment focus changes.</p></div></section>
+ <section class="card"><div class="card-header"><div class="section-kicker">9</div><div class="section-title">Review and finish setup</div></div><div class="card-body guide-copy"><p>At the start of a new week, RO-DBT Diary can copy the prior setup. Review what changed in therapy, adjust only what needs changing, and then finish setup. Targets should evolve when the treatment focus changes.</p></div></section>
  <section class="card"><div class="card-header"><div class="section-kicker">Target quality</div><div class="section-title">What makes a useful target?</div></div><div class="card-body guide-copy"><ul class="guide-list">
    <li><strong>Specific:</strong> you can tell what counts and what does not.</li>
    <li><strong>Relevant:</strong> it connects to a current treatment problem, valued goal, or OC theme.</li>
@@ -1153,21 +1155,17 @@ function renderSetupGuide(){return `<button class="btn" data-action="back-guide"
 
 function renderTargetEditors(targets,kind){return targets.map(t=>`<div class="inline-edit"><div class="inline-edit-row"><input data-target-label="${t.id}" data-kind="${kind}" value="${escapeHtml(t.label)}"><select data-target-type="${t.id}" data-kind="${kind}"><option value="scale" ${t.type==='scale'?'selected':''}>0–5</option><option value="yn" ${t.type==='yn'?'selected':''}>Y/N</option></select><button class="btn danger" data-delete-target="${t.id}" data-kind="${kind}">×</button></div><textarea data-target-def="${t.id}" data-kind="${kind}" class="small">${escapeHtml(t.definition||'')}</textarea></div>`).join('');}
 
-<<<<<<< HEAD
-function renderArchive(){const ids=[...appState.profile.weekIds].reverse(); return `<button class="btn" data-action="back-page">← Back</button><h1 class="page-title">Archive</h1><div class="subtle">Open any therapy week to review its entries or export it for ChatGPT.</div><section class="card"><div class="card-body" id="archive-list">${ids.map(id=>`<div class="list-row archive-week-row" data-week-id="${id}"><span class="archive-week-label"><strong>Loading therapy week…</strong></span><button class="btn" data-action="open-archive" data-week-id="${id}">Open</button></div>`).join('')}</div></section>`;}
-=======
-function renderArchive(){const ids=[...appState.profile.weekIds].reverse(); return `<button class="btn" data-action="back-page">← Back</button><h1 class="page-title">Archive</h1><div class="subtle">Open any therapy week to review it, export its therapist PDF, or continue unfinished daily entries.</div><section class="card"><div class="card-body" id="archive-list">${ids.map(id=>`<div class="list-row" data-week-id="${id}"><span>Week ${escapeHtml(id.slice(0,8))}</span><button class="btn" data-action="open-archive" data-week-id="${id}">Open</button></div>`).join('')}</div></section>`;}
->>>>>>> parent of 531a624 (ro-diary-release-0.5.14)
+function renderArchive(){const ids=[...appState.profile.weekIds].reverse(); return `<button class="btn" data-action="back-page">← Back</button><h1 class="page-title">Archive</h1><div class="subtle">Open any therapy week to review it, export its therapist PDF, or continue unfinished daily entries.</div><section class="card"><div class="card-body" id="archive-list">${ids.map(id=>`<div class="list-row archive-week-row" data-week-id="${id}"><span class="archive-week-label"><strong>Loading therapy week…</strong></span><button class="btn" data-action="open-archive" data-week-id="${id}">Open</button></div>`).join('')}</div></section>`;}
 
 function renderSkillsReference(){return `<button class="btn" data-action="back-page">← Back</button><h1 class="page-title">RO Skills Reference</h1><div class="subtle">Quick reference only. Use your RO-DBT manual and class materials for the full skill.</div><section class="card"><div class="card-body">${SKILLS.filter(s=>s.id!=='fixed-fatalistic').map(s=>`<div class="skill-reference-row"><div><strong>${escapeHtml(s.name)}</strong><div class="small subtle">${escapeHtml(s.reference||'')}</div><div class="small" style="margin-top:4px">${escapeHtml(s.purpose)}</div></div><button class="info-btn" aria-label="About ${escapeHtml(s.name)}" data-skill-info="${s.id}">i</button></div>`).join('')}</div></section>`;}
 
-function renderSettings(){return `<button class="btn" data-action="back-page">← Back</button><h1 class="page-title">Settings</h1><section class="card"><div class="card-body"><div class="field"><label>Therapy week starts</label><select id="week-start">${[[0,'Sunday'],[1,'Monday'],[2,'Tuesday'],[3,'Wednesday'],[4,'Thursday'],[5,'Friday'],[6,'Saturday']].map(([v,n])=>`<option value="${v}" ${appState.profile.therapyWeekStart===v?'selected':''}>${n}</option>`).join('')}</select><div class="subtle small">Changing this affects future weeks only.</div></div><div class="field"><label>Name</label><input id="pdf-name" value="${escapeHtml(appState.profile.pdfName||'')}"></div><button class="btn" data-action="change-pin">Change 4-Digit Passcode</button><button class="btn wide" style="margin-top:8px" data-action="lock-now">Lock Now</button></div></section>`;}
+function renderSettings(){return `<button class="btn" data-action="back-page">← Back</button><h1 class="page-title">Settings</h1><section class="card"><div class="card-body"><div class="field"><label>Therapy week starts</label><select id="week-start">${[[0,'Sunday'],[1,'Monday'],[2,'Tuesday'],[3,'Wednesday'],[4,'Thursday'],[5,'Friday'],[6,'Saturday']].map(([v,n])=>`<option value="${v}" ${appState.profile.therapyWeekStart===v?'selected':''}>${n}</option>`).join('')}</select><div class="subtle small">Changing this affects future weeks only.</div></div><div class="field"><label>PDF name</label><input id="pdf-name" value="${escapeHtml(appState.profile.pdfName||'')}"></div><button class="btn" data-action="change-pin">Change 4-Digit Passcode</button><button class="btn wide" style="margin-top:8px" data-action="lock-now">Lock Now</button></div></section>`;}
 
 function renderModal(){
   const m=appState.modal; if(!m) return '';
   if(m.type==='week-start'){
     const w=appState.currentWeek;
-    return `<div class="modal-backdrop"><div class="modal"><h2>Set Up New Week</h2><div class="subtle">Therapy week ${fmtDate(w.startDate)} – ${fmtDate(w.endDate)}</div><p>Last week's targets, optional clinical settings, and current therapist assignment were copied forward.</p><div class="btn-row"><button class="btn primary" data-action="review-week-setup">Review & Update</button><button class="btn" data-action="keep-week-setup">Use Previous Setup</button></div></div></div>`;
+    return `<div class="modal-backdrop"><div class="modal"><h2>Set Up New Week</h2><div class="subtle">Therapy week ${fmtDate(w.startDate)} – ${fmtDate(w.endDate)}</div><p>Last week's targets, focus skills, self-enquiry question, and homework were copied forward.</p><div class="btn-row"><button class="btn primary" data-action="review-week-setup">Review & Update</button><button class="btn" data-action="keep-week-setup">Use Previous Setup</button></div></div></div>`;
   }
   if(m.type==='info'){
     const t=[...appState.currentWeek.privateTargets,...appState.currentWeek.socialTargets].find(x=>x.id===m.targetId);
@@ -1191,7 +1189,7 @@ function renderModal(){
   if(m.type==='use-se-question'){
     const q=promptById(m.questionId); if(!q) return '';
     const alreadySaved=appState.currentWeek.savedSEPrompts.includes(q.id);
-    return `<div class="modal-backdrop"><div class="modal"><h2>Use This Question</h2><div class="prompt-box">${escapeHtml(q.text)}</div><div class="subtle" style="margin-top:10px">You can copy the question for ChatGPT or save it to your private question list for this week. It will not change the therapist assignment.</div><div class="btn-row" style="margin-top:12px"><button class="btn primary" data-action="copy-se-question" data-question-id="${q.id}">Copy Question</button><button class="btn" data-action="save-question-this-week" data-question-id="${q.id}">${alreadySaved?'Remove from This Week':'Save for This Week'}</button><button class="btn" data-action="close-modal">Cancel</button></div></div></div>`;
+    return `<div class="modal-backdrop"><div class="modal"><h2>Use This Question</h2><div class="prompt-box">${escapeHtml(q.text)}</div><div class="subtle" style="margin-top:10px">Choose what you want to do with this question. Setting it as Weekly Focus will replace the current weekly focus.</div><div class="btn-row" style="margin-top:12px"><button class="btn primary" data-action="set-weekly-focus-from-question" data-question-id="${q.id}">Set as Weekly Focus</button><button class="btn" data-action="save-question-this-week" data-question-id="${q.id}">${alreadySaved?'Remove from This Week':'Save for This Week'}</button><button class="btn" data-action="close-modal">Cancel</button></div></div></div>`;
   }
   if(m.type==='saved-questions'){
     const w=appState.currentWeek;
@@ -1420,7 +1418,7 @@ async function handleAction(a,b){
   if(a==='another-starter'){chooseQuestion(appState.seCue,'starter',appState.currentPromptId);render();return;}
   if(a==='go-one-step-further'){const starter=promptById(appState.currentPromptId);if(starter?.stage==='starter')appState.starterPromptId=starter.id;chooseQuestion(appState.seCue,'edge');render();return;}
   if(a==='use-se-question'){const id=appState.currentPromptId;appState.modal={type:'use-se-question',questionId:id};render({preserveScroll:true});return;}
-  if(a==='copy-se-question'){const q=promptById(b.dataset.questionId);if(!q)return;try{await navigator.clipboard.writeText(q.text);alert('Question copied. Paste it into your RO Journal conversation.');}catch(e){appState.modal={type:'copy-prompt',text:q.text};render({preserveScroll:true});}return;}
+  if(a==='set-weekly-focus-from-question'){const q=promptById(b.dataset.questionId);if(q){appState.currentWeek.weeklySEFocus=q.text;queueSaveWeek();}appState.modal=null;render();return;}
   if(a==='save-question-this-week'){const id=b.dataset.questionId;const arr=appState.currentWeek.savedSEPrompts;if(id){appState.currentWeek.savedSEPrompts=arr.includes(id)?arr.filter(x=>x!==id):[...arr,id];queueSaveWeek();}appState.modal=null;render();return;}
   if(a==='favorite-prompt'){const id=appState.currentPromptId;const arr=appState.profile.favoritePromptIds;appState.profile.favoritePromptIds=arr.includes(id)?arr.filter(x=>x!==id):[...arr,id];queueSaveProfile();render();return;}
   if(a==='reject-question'){const id=appState.currentPromptId;if(id&&!appState.profile.notUsefulPromptIds.includes(id))appState.profile.notUsefulPromptIds.push(id);queueSaveProfile();if(appState.seStage==='edge'&&appState.starterPromptId){appState.currentPromptId=appState.starterPromptId;appState.seStage='starter';render();}else{chooseQuestion(appState.seCue,'starter',id);render();}return;}
@@ -1493,7 +1491,20 @@ async function deleteArchivedWeek(id){
   appState.modal=null; appState.page='archive'; appState.nav='more'; render(); hydrateArchiveLabels();
 }
 
-async function hydrateArchiveLabels(){const rows=$$('[data-week-id]');for(const row of rows){const id=row.dataset.weekId;const w=await loadRecord(`week:${id}`);if(w){const span=row.querySelector('span');span.textContent=`${fmtDate(w.startDate)} – ${fmtDate(w.endDate)} ${w.id===appState.profile.currentWeekId?'(Current)':w.archived?'':'(Past)'}`;}}}
+async function hydrateArchiveLabels(){
+  const rows=$$('#archive-list [data-week-id]');
+  for(const row of rows){
+    const id=row.dataset.weekId;
+    const w=await loadRecord(`week:${id}`);
+    const label=row.querySelector('.archive-week-label');
+    if(!label) continue;
+    if(!w){label.innerHTML='<strong>Therapy week unavailable</strong><small class="subtle">The saved week could not be opened.</small>';continue;}
+    const dates=weekDates(w);
+    const completed=dates.filter(d=>w.days?.[d]?.completed).length;
+    const status=w.id===appState.profile.currentWeekId?'Current week':'Past week';
+    label.innerHTML=`<strong>${escapeHtml(fmtDate(w.startDate))} – ${escapeHtml(fmtDate(w.endDate))}</strong><small class="subtle">${status} · ${completed} of ${dates.length} days complete</small>`;
+  }
+}
 
 async function collectPortableData(){ const profile=structuredClone(appState.profile); const weeks=[]; for(const id of profile.weekIds){const w= id===appState.currentWeek.id ? structuredClone(appState.currentWeek) : await loadRecord(`week:${id}`); if(w) weeks.push(w);} return {format:'ro-diary-data',version:1,appVersion:APP_VERSION,exportedAt:new Date().toISOString(),profile,weeks}; }
 function validatePortableData(data){if(!data||data.format!=='ro-diary-data'||data.version!==1||!data.profile||!Array.isArray(data.weeks))throw new Error('This is not a supported RO-DBT Diary backup.');if(!data.profile.currentWeekId||!Array.isArray(data.profile.weekIds))throw new Error('Backup profile is incomplete.');for(const w of data.weeks){if(!w.id||!w.startDate||!w.endDate||!w.days||!Array.isArray(w.privateTargets)||!Array.isArray(w.socialTargets))throw new Error('A therapy week in the backup is invalid.');for(const d of Object.values(w.days)){if(!d.date||!d.ratings||!Array.isArray(d.skills)||!Array.isArray(d.events))throw new Error('A daily entry in the backup is invalid.');for(const v of Object.values(d.ratings)){if(v!==null && typeof v!=='boolean' && !(Number.isInteger(v)&&v>=0&&v<=5))throw new Error('A rating in the backup is invalid.');}if(d.clinical){for(const v of Object.values(d.clinical)){if(v!==null && typeof v!=='boolean' && !(Number.isInteger(v)&&v>=0&&v<=5))throw new Error('A clinical tracking value in the backup is invalid.');}}}if(w.therapyProcess){for(const v of Object.values(w.therapyProcess)){if(v!==null && !(Number.isInteger(v)&&v>=0&&v<=5))throw new Error('A therapy-process rating in the backup is invalid.');}}}return true;}
@@ -1548,367 +1559,9 @@ async function init(){
   if(!window.crypto?.subtle || !window.indexedDB){document.getElementById('app').innerHTML='<div class="lock-screen"><div class="lock-card"><div class="lock-title">RO-DBT Diary</div><div class="error">This browser does not support the required local security features.</div></div></div>';return;}
   for(const name of LEGACY_DB_NAMES) await deleteLegacyDatabase(name);
   db=await openDB(); const wrap=await idbGet('secure','vaultWrap'); appState.setupNeeded=!wrap; appState.pinStage=appState.setupNeeded?'setup':'unlock'; appState.locked=true; render();
-<<<<<<< HEAD
-  if('serviceWorker' in navigator){navigator.serviceWorker.register('./sw.js?v=0.6.2').catch(()=>{});}
-=======
-  if('serviceWorker' in navigator){navigator.serviceWorker.register('./sw.js?v=0.5.13').catch(()=>{});}
->>>>>>> parent of 531a624 (ro-diary-release-0.5.14)
+  if('serviceWorker' in navigator){navigator.serviceWorker.register('./sw.js?v=0.5.14').catch(()=>{});}
   document.addEventListener('visibilitychange',()=>{if(document.hidden){appState.hiddenAt=Date.now();}else if(appState.hiddenAt && Date.now()-appState.hiddenAt>=AUTO_LOCK_MS && !appState.locked){lockApp();}else appState.hiddenAt=null;});
 }
-
-/* 0.6.0: Unified daily diary + therapist-week ChatGPT export.
-   Intentionally additive around the existing RO-DBT vault, Question Finder,
-   Guided Practices, backup format and therapy-week setup. */
-const originalBuildNewWeek = buildNewWeek;
-buildNewWeek = function(startDate, previous=null, options={}) {
-  const week = originalBuildNewWeek(startDate, previous, options);
-  week.learningFocus = options.blank ? '' : String(previous?.learningFocus || '');
-  week.learningFocusUpdatedAt = options.blank ? null : (previous?.learningFocusUpdatedAt || null);
-  return week;
-};
-const originalLoadAppData = loadAppData;
-loadAppData = async function() {
-  await originalLoadAppData();
-  // Existing vaults need no destructive schema migration. New fields are optional.
-  if (!Array.isArray(appState.profile.learningFocusHistory)) {
-    appState.profile.learningFocusHistory = [];
-    queueSaveProfile();
-  }
-  if (typeof appState.currentWeek.learningFocus !== 'string') {
-    appState.currentWeek.learningFocus = '';
-    queueSaveWeek();
-  }
-};
-
-function diaryDayHasRecord(day) {
-  if (!day) return false;
-  return day.meditationDone === true || day.meditationDone === false ||
-    Object.values(day.ratings || {}).some(v => v !== null && v !== undefined) ||
-    Object.values(day.clinical || {}).some(v => v !== null && v !== undefined) ||
-    (day.events || []).length > 0 || (day.skills || []).length > 0 || !!day.completed;
-}
-function compactSavedStatus(text) {
-  const status = $('#diary-save-status');
-  if (status) {
-    status.textContent = text;
-    status.classList.toggle('save-failed', text.startsWith('Could not'));
-  }
-}
-const originalQueueSaveWeek = queueSaveWeek;
-queueSaveWeek = function() {
-  appState.saveError = null;
-  compactSavedStatus('Saving…');
-  originalQueueSaveWeek();
-  const savedPromise = appState.saveChain;
-  savedPromise.then(() => {
-    if (savedPromise === appState.saveChain) {
-      compactSavedStatus(appState.saveError ? 'Could not save — keep app open' : 'Saved');
-    }
-  });
-};
-
-function meditationSection(day) {
-  const value = day.meditationDone === true ? 'yes' : day.meditationDone === false ? 'no' : '';
-  const minutes = Number.isInteger(day.meditationMinutes) && day.meditationMinutes > 0 ? day.meditationMinutes : '';
-  return `<section class="card meditation-card"><div class="card-body"><div class="compact-section-heading">Meditation <span class="subtle small">One daily answer</span></div>
-    <div class="meditation-controls" role="group" aria-label="Did you meditate?">
-      <button class="score-btn ${value === 'yes' ? 'selected' : ''}" data-meditation="yes" aria-pressed="${value === 'yes'}">Yes</button>
-      <button class="score-btn ${value === 'no' ? 'selected' : ''}" data-meditation="no" aria-pressed="${value === 'no'}">No</button>
-    </div>
-    ${value === 'yes' ? `<label class="meditation-minutes">Minutes (optional) <input type="number" min="1" max="1440" step="1" inputmode="numeric" data-meditation-minutes value="${minutes}" placeholder="10"></label>` : ''}
-  </div></section>`;
-}
-
-function newEmptyEvent() {
-  const now = new Date().toISOString();
-  return {id:uid(),title:'',facts:'',kind:'',emotions:'',body:'',interpretations:'',urges:'',signals:'',results:'',skills:'',discuss:false,flag:false,createdAt:now,modifiedAt:now};
-}
-function eventTitle(e) { return String(e.title || e.context || ''); }
-function eventFacts(e) { return String(e.facts !== undefined ? e.facts : (e.note || '')); }
-function eventField(e, id, label, placeholder) {
-  return `<label class="event-input-label" for="event-${escapeHtml(e.id)}-${id}">${escapeHtml(label)}</label><textarea id="event-${escapeHtml(e.id)}-${id}" class="event-textarea" data-event-field="${id}" data-event-id="${escapeHtml(e.id)}" placeholder="${escapeHtml(placeholder)}">${escapeHtml(e[id] ?? '')}</textarea>`;
-}
-function renderInlineEvent(e, index) {
-  const id = escapeHtml(e.id);
-  const expanded = appState.expandedEventIds?.has(e.id) || false;
-  const kind = e.kind || '';
-  return `<div class="event-card unified-event" data-inline-event="${id}">
-    <div class="unified-event-head"><strong>${escapeHtml(eventTitle(e) || `Event ${index + 1}`)}</strong><button class="btn danger event-delete" data-action="delete-event" data-event-id="${id}">Delete</button></div>
-    <label class="event-input-label" for="event-${id}-title">Title (optional)</label>
-    <input id="event-${id}-title" class="event-input" data-event-field="title" data-event-id="${id}" value="${escapeHtml(eventTitle(e))}" placeholder="e.g. pleasant walk, work conversation">
-    <label class="event-input-label" for="event-${id}-facts">What happened?</label>
-    <textarea id="event-${id}-facts" class="event-textarea" data-event-field="facts" data-event-id="${id}" placeholder="A short note is enough">${escapeHtml(eventFacts(e))}</textarea>
-    <details class="event-details" data-event-expand="${id}" ${expanded ? 'open' : ''}><summary>More detail (optional)${e.discuss ? ' · therapy' : ''}</summary>
-      <label class="event-input-label" for="event-${id}-kind">Type (optional)</label>
-      <select id="event-${id}-kind" class="event-input" data-event-field="kind" data-event-id="${id}">
-        <option value="" ${!kind ? 'selected' : ''}>Not labeled</option>
-        ${[['difficult','Difficult'],['positive','Positive'],['ordinary','Everyday'],['mixed','Mixed']].map(([v,t]) => `<option value="${v}" ${kind === v ? 'selected' : ''}>${t}</option>`).join('')}
-      </select>
-      ${eventField(e,'emotions','Feelings','e.g. joy, anger, relief, unsure')}
-      ${eventField(e,'body','Body sensations','e.g. tightness, warmth, energy')}
-      ${eventField(e,'interpretations','Thoughts / interpretations','What went through your mind? Not necessarily fact.')}
-      ${eventField(e,'urges','Urges','What did you want to do?')}
-      ${eventField(e,'signals','Actions / social signals','What you did or communicated')}
-      ${eventField(e,'results','What followed?','Immediate outcome or consequence')}
-      ${eventField(e,'skills','Skills used (optional)','If any; not limited to this week')}
-      <label class="event-checkbox"><input type="checkbox" data-event-discuss="${id}" ${e.discuss ? 'checked' : ''}> Discuss in Therapy</label>
-    </details>
-  </div>`;
-}
-
-renderToday = function(day) {
-  const w = appState.currentWeek;
-  if (!day) return '<div class="notice">No daily entry is available.</div>';
-  return `<div class="compact-today">${renderDayNavigator(w,day)}
-    <h1 class="page-title">${escapeHtml(fmtLong(day.date))}</h1>
-    <div class="today-subtitle"><span>Therapy week ${fmtDate(w.startDate)} – ${fmtDate(w.endDate)}</span><span id="diary-save-status" role="status" aria-live="polite">Changes save automatically</span></div>
-    ${day.date !== todayStr() ? '<div class="notice history-notice">Earlier date · edits are saved to this date, not today.</div>' : ''}
-    ${meditationSection(day)}
-    ${renderTargetSection('What I noticed internally','Private Behaviors, Emotions & Urges',w.privateTargets,day)}
-    ${renderTargetSection('What I signaled or did','Social Signals & Overt Behaviors',w.socialTargets,day)}
-    <section class="card"><div class="card-header"><div class="section-kicker">Daily observations</div><div class="section-title">Meaningful events</div></div><div class="card-body">
-      ${day.events.length ? day.events.map((e,i) => renderInlineEvent(e,i)).join('') : '<div class="subtle">Add a meaningful, ordinary, difficult, positive or mixed event, or leave blank.</div>'}
-      <button class="btn soft wide" data-action="add-event">+ Add Event</button>
-      ${day.events.length ? '' : `<button class="btn event-none-btn" data-action="toggle-no-events">${day.noEventsNoted ? 'Clear “none noted”' : 'No events to note'}</button>`}
-      ${day.noEventsNoted && !day.events.length ? '<div class="subtle small">No events noted for this day.</div>' : ''}
-    </div></section>
-    ${renderMajorOCThemeContext(w)}
-    ${renderClinicalDailySection(w,day)}
-    ${renderProcessRatingsEntry(w)}
-  </div>`;
-};
-
-const originalPastWeekBanner = pastWeekBanner;
-pastWeekBanner = function() { return originalPastWeekBanner().replace('export this week&apos;s therapist PDF', 'export this week for ChatGPT'); };
-
-const originalRenderHome = renderHome;
-function renderLearningLaunch(week) {
-  const focus = week.learningFocus || 'Not selected — set in Week Setup';
-  return `<section class="card learning-launch"><div class="card-header"><div class="section-kicker">Learning & Practice</div><div class="section-title">Current therapist-directed focus</div></div>
-    <div class="card-body"><div class="learning-focus-text">${escapeHtml(focus)}</div>
-    <div class="subtle small">Study and guided practice happen in ChatGPT. No second activity log is required.</div>
-    <div class="learning-launch-actions"><button class="btn soft" data-action="copy-training-prompt">Copy Skills Training Prompt</button>
-      <button class="btn soft" data-action="copy-rehearsal-prompt">Copy Guided Rehearsal Prompt</button></div>
-    <div class="subtle small" id="copy-prompt-status" aria-live="polite">Paste a copied prompt into a ChatGPT conversation in your DBT/RO-DBT/ACT project.</div>
-  </div></section>`;
-}
-renderHome = function() {
-  const w = appState.currentWeek;
-  let html = originalRenderHome();
-  if (isViewingPastWeek()) {
-    const count = weekDates(w).filter(d => diaryDayHasRecord(w.days[d])).length;
-    html = html.replace(/<div class="list-row"><span>Completed days<\/span><strong>[^<]*<\/strong><\/div>/, `<div class="list-row"><span>Days with entries</span><strong>${count} of 7</strong></div>`);
-  } else {
-    const day = w.days[todayStr()] || getSelectedEntry();
-    html = html.replace(/<div class="list-row"><span>Today&apos;s diary card<\/span><strong[^>]*>[^<]*<\/strong><\/div>/,
-      `<div class="list-row"><span>Today’s observations</span><strong>${diaryDayHasRecord(day) ? 'Recorded' : 'No entry yet'}</strong></div>`);
-    html = html.replace('<div class="home-grid">', `${renderLearningLaunch(w)}<div class="home-grid">`);
-    html = html.replace('Complete or edit today&apos;s diary card.', 'Record or edit today’s observations.');
-  }
-  return html.replaceAll('export the therapist PDF', 'export for ChatGPT').replaceAll('export its therapist PDF', 'export for ChatGPT');
-};
-
-const originalRenderWeekSetup = renderWeekSetup;
-renderWeekSetup = function() {
-  const w = appState.currentWeek;
-  let html = originalRenderWeekSetup();
-  if (isViewingPastWeek()) return html;
-  const history = (appState.profile.learningFocusHistory || []).slice(-5).reverse();
-  const focus = `<section class="card"><div class="card-header"><div class="section-kicker">Learning & Practice</div><div class="section-title">Current therapist assignment</div></div>
-    <div class="card-body"><div class="field"><label for="learning-focus-input">RO-DBT lesson, skill or homework focus</label>
-      <textarea id="learning-focus-input" rows="3" maxlength="1000" placeholder="e.g. RO-DBT Lesson 17 — ROCKs ON, lesson components and current homework">${escapeHtml(w.learningFocus || '')}</textarea>
-      <div class="subtle small">Saved when you leave the field. Changing it keeps a dated history; study and rehearsal details remain in ChatGPT.</div></div>
-      ${history.length ? `<div class="subtle small">Recent focus history:</div>${history.map(x => `<div class="focus-history"><span>${escapeHtml(x.startedOn || '')}${x.replacedOn ? ` – ${escapeHtml(x.replacedOn)}` : ' – active'}</span><span>${escapeHtml(x.focus)}</span></div>`).join('')}` : ''}
-    </div></section>`;
-  return html.replace('<section class="card"><div class="card-header"><div class="section-kicker">Private targets</div>',
-    `${focus}<section class="card"><div class="card-header"><div class="section-kicker">Private targets</div>`);
-};
-
-function changeLearningFocus(value) {
-  const focus = String(value || '').trim().slice(0,1000);
-  const w = appState.currentWeek;
-  const before = String(w.learningFocus || '').trim();
-  if (focus === before) return;
-  const today = todayStr();
-  const history = appState.profile.learningFocusHistory || [];
-  const last = history.at(-1);
-  if (last && !last.replacedOn) last.replacedOn = today;
-  if (focus) history.push({focus,startedOn:today,replacedOn:null});
-  appState.profile.learningFocusHistory = history;
-  w.learningFocus = focus;
-  w.learningFocusUpdatedAt = new Date().toISOString();
-  queueSaveWeek();
-  queueSaveProfile();
-  render({preserveScroll:true});
-}
-
-renderReviewEvents = function(w) {
-  const all = weekEvents(w);
-  const shown = appState.reviewEventFilter === 'discuss' ? all.filter(e=>e.discuss) : all;
-  return `<section class="card"><div class="card-header"><div class="section-kicker">Notes / Events</div></div><div class="card-body">
-    <div class="field"><label>Show</label><select id="review-event-filter"><option value="all" ${appState.reviewEventFilter !== 'discuss' ? 'selected':''}>All Events (${all.length})</option><option value="discuss" ${appState.reviewEventFilter === 'discuss' ? 'selected':''}>Discuss in Therapy (${all.filter(e=>e.discuss).length})</option></select></div>
-    ${shown.length ? shown.map(e => `<div class="event-card"><strong>${fmtDay(e.date)} ${fmtDate(e.date,{month:'numeric',day:'numeric'})}${eventTitle(e) ? ` — ${escapeHtml(eventTitle(e))}` : ''}</strong>
-      ${e.kind ? `<div class="subtle small">${escapeHtml(e.kind)}</div>` : ''}
-      ${eventFacts(e) ? `<div class="event-note">${escapeHtml(eventFacts(e))}</div>` : ''}
-      ${[['emotions','Feelings'],['body','Body'],['interpretations','Thoughts'],['urges','Urges'],['signals','Actions / signals'],['results','What followed'],['skills','Skills']].filter(([k])=>e[k]).map(([k,l])=>`<div class="event-note"><strong>${l}:</strong> ${escapeHtml(e[k])}</div>`).join('')}
-      ${e.discuss ? '<div class="flag">Discuss in Therapy</div>' : ''}</div>`).join('') : '<div class="subtle">No events in this view.</div>'}
-  </div></section>`;
-};
-
-const originalRenderReview = renderReview;
-renderReview = function() {
-  const w = appState.currentWeek;
-  let html = originalRenderReview();
-  const count = weekDates(w).filter(d => diaryDayHasRecord(w.days[d])).length;
-  const dailyStatus = `<section class="card"><div class="card-header"><div class="section-kicker">Daily records</div></div><div class="card-body"><div class="btn-row">${weekDates(w).map(d => `<span class="status-pill">${fmtDay(d)} ${diaryDayHasRecord(w.days[d]) ? '✓' : '—'}</span>`).join('')}</div><div class="subtle small">${count} of 7 dates have recorded data. Blank dates do not mean zero or No.</div></div></section>`;
-  html = html.replace(/<section class="card"><div class="card-header"><div class="section-kicker">Completion<\/div>[\s\S]*?<\/div><\/div><\/section>/, dailyStatus);
-  const meditationTable = `<section class="card"><div class="card-header"><div class="section-kicker">Meditation</div></div><div class="card-body"><div class="table-wrap"><table><thead><tr><th>Day</th>${weekDates(w).map(fmtDay).map(d=>`<th>${d}</th>`).join('')}</tr></thead><tbody><tr><td>Meditated</td>${weekDates(w).map(d=>{const v=w.days[d].meditationDone;return `<td>${v===true?'Yes':v===false?'No':'—'}</td>`;}).join('')}</tr><tr><td>Minutes</td>${weekDates(w).map(d=>`<td>${w.days[d].meditationDone===true?(w.days[d].meditationMinutes||'—'):'—'}</td>`).join('')}</tr></tbody></table></div></div></section>`;
-  const position = html.indexOf('<section class="card"><div class="card-header"><div class="section-kicker">Private behaviors');
-  if (position !== -1) html = html.slice(0,position) + meditationTable + html.slice(position);
-  else html += meditationTable;
-  const focus = `<section class="card"><div class="card-header"><div class="section-kicker">Learning focus</div></div><div class="card-body">${escapeHtml(w.learningFocus || 'Not set for this therapy week')}</div></section>`;
-  html = html.replace('<section class="card"><div class="card-header"><div class="section-kicker">Week context</div>', `${focus}<section class="card"><div class="card-header"><div class="section-kicker">Week context</div>`);
-  return html.replace('data-action="print-report"','data-action="export-week-chatgpt"')
-    .replace('Export Therapist PDF','Export for ChatGPT');
-};
-
-const originalRenderArchiveModal = renderArchiveModal;
-renderArchiveModal = function(week) {
-  return originalRenderArchiveModal(week).replace('data-action="export-week-report"', 'data-action="export-week-chatgpt"').replace('Export Therapist PDF', 'Export for ChatGPT');
-};
-
-const WEEKLY_CHATGPT_PROMPT = `Prepare a polished, factual RO-DBT weekly therapist PDF for the exact therapy-week dates in this RO Diary export. Use the structured export as the authoritative record of app-entered information. For the report's self-enquiry section, retrieve only relevant CLOSED RO Journal entries dated within this therapy week from the project's RO Journal Continuity Log; this retrieval is internal and its source or workflow must NOT be mentioned in the therapist-facing PDF. Use the concise approved format: (1) current skills training focus, (2) complete daily RO target ratings, (3) meditation and meaningful events by day, including any expanded optional event details and Discuss in Therapy flags, and (4) self-enquiry questions. Label the current learningFocus exactly 'Current Skills Training Focus', NEVER 'Therapy Focus' or the overall focus of therapy. Treat it as the selected lesson or skill being studied, NOT proof of completion or practice. Present EVERY configured private and social RO target in a readable target-by-day table with ALL SEVEN therapy-week dates. Include numeric 0-5 and Yes/No values exactly as recorded; do not turn blanks, nulls, absent responses, or unfinished days into zero, No, or evidence that something did not happen. Supply a clear rating key and distinguish unanswered from 0. Include meditation answers and optional minutes for each day. Include all meaningful events entered during the period, their full recorded optional details and flags; distinguish 'no events noted' when explicitly selected from an unassessed or empty day. If optional RO clinical or weekly context fields were enabled and actually recorded, include their relevant values without inventing answers; treat legacy skills, homework, self-enquiry focus, event flags, and completion fields as historical only, not active requirements or evidence of practice. For EACH closed RO Journal entry within the therapy-week dates, include ONLY its final identified edge/working question as recorded. If no edge question was established, use a factual one- or two-sentence summary of the actual enquiry. Do not include saved/favorite/discovered Question Finder questions, full private journal narratives, or other journal details by default. Do NOT include a 'Weekly Snapshot', executive overview, or repeated summary of the daily tables. Do NOT add a separate Skills Training or Rehearsal section, or include descriptions of ChatGPT work. Do NOT mention ChatGPT, AI, continuity logs, Library, record IDs, session closure, or other internal tracking or report-preparation methods ANYWHERE in the therapist-facing PDF. Do not insert unsupported clinical conclusions, diagnoses, or inferred progress. Use clear professional formatting, preferably one page when the data permits, but do not omit entered details merely to fit a page. Identify partial/incomplete therapy weeks when applicable; provide a draft for my review before I send it to my therapist. This JSON export contains sensitive plaintext information and is not an encrypted diary backup.`;
-function exportWeekData(week, profile) {
-  const data = {
-    therapyWeek: {startDate:week.startDate,endDate:week.endDate,id:week.id,setupStatus:week.setupStatus||null},
-    learningFocus:week.learningFocus||'', learningFocusUpdatedAt:week.learningFocusUpdatedAt||null,
-    learningFocusHistory:(profile.learningFocusHistory||[]).filter(x=>x.startedOn<=week.endDate&&(!x.replacedOn||x.replacedOn>=week.startDate)),
-    privateTargets:structuredClone(week.privateTargets),socialTargets:structuredClone(week.socialTargets),
-    legacyWeeklySkills:(week.focusSkills||[]).map(id=>({id,name:skillName(id)})), // Historical-only fields; no current checklist.
-    ratingScaleAnchors:[...SCALE_ANCHORS],
-    legacyHomework:week.homework||'',valuedGoal:week.valuedGoal||'',
-    majorOCThemeEnabled:!!week.majorOCThemeEnabled,majorOCTheme:week.majorOCTheme||'',
-    therapyProcessEnabled:!!week.therapyProcessEnabled,therapyProcess:structuredClone(week.therapyProcess||blankTherapyProcess()),
-    riskTrackingEnabled:!!week.riskTrackingEnabled,days:{},
-    // Self-Enquiry Question Finder content is intentionally NOT part of this export.
-  };
-  weekDates(week).forEach(date=>{
-    const d=week.days[date];
-    data.days[date]={
-      ratings:structuredClone(d.ratings||{}), meditationDone:d.meditationDone===true?true:d.meditationDone===false?false:null,
-      meditationMinutes:Number.isInteger(d.meditationMinutes)?d.meditationMinutes:null,
-      noEventsNoted:d.noEventsNoted===true,
-      events:structuredClone(d.events||[]),
-      historicalDailySkills:structuredClone(d.skills||[]),
-      clinical:structuredClone(d.clinical||{}),
-      legacyCompleted:!!d.completed,recordModifiedAt:d.modifiedAt||null,
-      // Empty answers are not automatically converted to 0 or false.
-    };
-  });
-  return {format:'ro-diary-chatgpt-weekly-export',version:1,appVersion:APP_VERSION,exportedAt:new Date().toISOString(),
-    instructions:WEEKLY_CHATGPT_PROMPT, data};
-}
-async function downloadWeekExport(w) {
-  if (!w) throw new Error('Therapy week unavailable');
-  await appState.saveChain;
-  if (appState.saveError) throw new Error(`Latest diary save failed: ${appState.saveError}`);
-  const obj=exportWeekData(w,appState.profile);
-  const json=JSON.stringify(obj,null,2);
-  const blob=new Blob([json],{type:'application/json;charset=utf-8'});
-  const url=URL.createObjectURL(blob);
-  try {
-    const a=document.createElement('a');a.href=url;a.download=`RO-Diary-Therapy-Week-${w.startDate}-to-${w.endDate}.json`;
-    document.body.appendChild(a);a.click();a.remove();
-  } finally {setTimeout(()=>URL.revokeObjectURL(url),2500);}
-}
-function trainingPrompt(type) {
-  const focus=appState.currentWeek.learningFocus || 'my current therapist-directed RO-DBT assignment (ask me for the focus)';
-  const lead=type==='rehearsal'?'Please guide an actual brief skills rehearsal.':'Please continue source-grounded Skills Training.';
-  return `${lead} Current therapist-directed learning focus: ${focus}. Use the current Personal Growth Operating Protocol, relevant prior continuity records and the actual RO-DBT skills manual. Distinguish teaching, questions, rehearsal, real-life practice, and any incomplete homework. Ask one focused question at a time during guided practice. Do not treat hypothetical responses or studying as real-world skill use. Only update the Personal Growth Continuity Log when I explicitly say Close Session; verify the save.`;
-}
-
-const originalHandleAction = handleAction;
-handleAction = async function(action, button) {
-  if (action === 'add-event') {
-    const d=getSelectedEntry(),e=newEmptyEvent();
-    d.events.push(e);d.noEventsNoted=false;d.modifiedAt=new Date().toISOString();
-    if (!appState.expandedEventIds) appState.expandedEventIds=new Set();
-    appState.expandedEventIds.add(e.id);
-    queueSaveWeek();render({preserveScroll:true});return;
-  }
-  if (action === 'toggle-no-events') {
-    const d=getSelectedEntry();if(d.events.length)return;
-    d.noEventsNoted=!d.noEventsNoted;d.modifiedAt=new Date().toISOString();queueSaveWeek();render({preserveScroll:true});return;
-  }
-  if (action === 'delete-event') {
-    const d=getSelectedEntry(),id=button.dataset.eventId;
-    if (!confirm('Delete this event?')) return;
-    d.events=d.events.filter(e=>e.id!==id);appState.expandedEventIds?.delete(id);
-    d.modifiedAt=new Date().toISOString();queueSaveWeek();render({preserveScroll:true});return;
-  }
-  if (action === 'export-week-chatgpt') {
-    try {const w=button.dataset.weekId?await loadWeekForAction(button.dataset.weekId):appState.currentWeek;await downloadWeekExport(w);}
-    catch(e){alert(`Weekly export failed: ${e.message||e}`);}return;
-  }
-  if (action === 'copy-training-prompt'||action==='copy-rehearsal-prompt') {
-    const p=trainingPrompt(action==='copy-rehearsal-prompt'?'rehearsal':'training');
-    try {await navigator.clipboard.writeText(p);const s=$('#copy-prompt-status');if(s)s.textContent='Prompt copied. Paste it into ChatGPT.';}
-    catch(e){appState.modal={type:'copy-prompt',text:p};render({preserveScroll:true});}
-    return;
-  }
-  return originalHandleAction(action,button);
-};
-
-const originalRenderModal = renderModal;
-renderModal = function() {
-  if (appState.modal?.type==='copy-prompt') return `<div class="modal-backdrop"><div class="modal"><h2>Copy Prompt</h2><textarea readonly class="event-textarea" id="prompt-fallback">${escapeHtml(appState.modal.text||'')}</textarea><button class="btn primary wide" data-action="close-modal">Close</button></div></div>`;
-  return originalRenderModal();
-};
-
-const originalBindApp = bindApp;
-bindApp = function() {
-  originalBindApp();
-  $$('[data-meditation]').forEach(b=>b.addEventListener('click',()=>{
-    const d=getSelectedEntry();d.meditationDone=b.dataset.meditation==='yes';
-    if(!d.meditationDone)d.meditationMinutes=null;
-    d.modifiedAt=new Date().toISOString();queueSaveWeek();render({preserveScroll:true});
-  }));
-  $('[data-meditation-minutes]')?.addEventListener('change',e=>{
-    const d=getSelectedEntry(),raw=e.target.value.trim();
-    if(raw && (!/^\d+$/.test(raw)||Number(raw)<1||Number(raw)>1440)){
-      alert('Enter 1–1440 minutes, or leave the duration blank.');e.target.value=d.meditationMinutes||'';return;
-    }
-    d.meditationMinutes=raw?Number(raw):null;
-    d.modifiedAt=new Date().toISOString();queueSaveWeek();
-  });
-  $('#learning-focus-input')?.addEventListener('change',e=>changeLearningFocus(e.target.value));
-  $$('[data-event-expand]').forEach(el=>el.addEventListener('toggle',()=>{
-    if(!appState.expandedEventIds)appState.expandedEventIds=new Set();
-    if(el.open)appState.expandedEventIds.add(el.dataset.eventExpand);
-    else appState.expandedEventIds.delete(el.dataset.eventExpand);
-  }));
-  $$('[data-event-field]').forEach(el=>{
-    const saveField=()=>{
-      const d=getSelectedEntry(),e=d.events.find(x=>x.id===el.dataset.eventId);if(!e)return;
-      const key=el.dataset.eventField, val=el.value;
-      if(e[key]===val)return;
-      e[key]=val;e.modifiedAt=new Date().toISOString();d.modifiedAt=e.modifiedAt;
-      queueSaveWeek();
-      if(key==='title'){
-        const title=el.closest('.unified-event')?.querySelector('.unified-event-head strong');
-        if(title)title.textContent=val||'Event';
-      }
-    };
-    el.addEventListener('input',saveField);el.addEventListener('change',saveField);
-  });
-  $$('[data-event-discuss]').forEach(el=>el.addEventListener('change',()=>{
-    const d=getSelectedEntry(),id=el.dataset.eventDiscuss;
-    const e=d.events.find(x=>x.id===id);if(!e)return;
-    e.discuss=el.checked;
-    e.modifiedAt=new Date().toISOString();d.modifiedAt=e.modifiedAt;queueSaveWeek();
-  }));
-};
-
 
 init().catch(e=>{document.getElementById('app').innerHTML=`<div class="lock-screen"><div class="lock-card"><div class="lock-title">RO-DBT Diary</div><div class="error">${escapeHtml(e.message)}</div></div></div>`;});
 
